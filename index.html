@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>MobileNetV2 – Klasifikasi Gambar (Web/Mobile)</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #121831;
+      --text: #ecf0ff;
+      --muted: #9aa3c7;
+      --accent: #6ea8fe;
+      --accent-2: #7ef0c1;
+      --danger: #ff6b6b;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, Noto Sans, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 600px at 70% -10%, #1a2454 0%, var(--bg) 55%);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    header {
+      padding: 18px 16px 8px;
+      text-align: center;
+    }
+    header h1 { margin: 0 0 6px; font-size: clamp(20px, 3.6vw, 28px); letter-spacing: .3px; }
+    header p { margin: 0; color: var(--muted); font-size: 13px; }
+
+    .container {
+      max-width: 920px;
+      margin: 10px auto 40px;
+      padding: 16px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    @media (min-width: 840px) {
+      .grid { grid-template-columns: 1.1fr .9fr; }
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border: 1px solid rgba(255,255,255,.06);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card h2 {
+      margin: 0; font-size: 16px; letter-spacing: .2px; color: var(--muted);
+      padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.06);
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(0,0,0,.06));
+    }
+
+    .panel {
+      padding: 16px;
+    }
+
+    .stage {
+      position: relative; width: 100%; aspect-ratio: 1/1; background: #0a0f23;
+      border-radius: 14px; border: 1px dashed rgba(255,255,255,.1);
+      display: grid; place-items: center; overflow: hidden;
+    }
+    .stage video, .stage canvas, .stage img { width: 100%; height: 100%; object-fit: contain; }
+
+    .controls { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; margin-top: 14px; }
+    .controls .row { display: contents; }
+    .btn {
+      -webkit-tap-highlight-color: transparent;
+      appearance: none; border: 1px solid rgba(255,255,255,.12);
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+      color: var(--text); padding: 12px 14px; border-radius: 12px; font-weight: 600;
+      letter-spacing: .2px; font-size: 14px; cursor: pointer; text-align: center;
+      transition: transform .04s ease, border-color .2s ease, background .2s ease, opacity .2s ease;
+    }
+    .btn:active { transform: translateY(1px) scale(.99); }
+    .btn.primary { border-color: rgba(110,168,254,.7); box-shadow: inset 0 0 0 1px rgba(110,168,254,.25); }
+    .btn.danger { border-color: rgba(255,107,107,.6); }
+    .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+    .preds { display: grid; gap: 10px; }
+    .pred {
+      display: grid; grid-template-columns: 1fr auto; align-items: center;
+      padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04);
+      border: 1px solid rgba(255,255,255,.06);
+    }
+    .pred .name { font-weight: 600; }
+    .pred .prob { font-variant-numeric: tabular-nums; color: var(--accent-2); }
+
+    .footer-note { margin-top: 10px; color: var(--muted); font-size: 12px; }
+    .file { display: none; }
+    .chip { display:inline-block; padding: 4px 8px; border-radius: 999px; border:1px solid rgba(255,255,255,.1); font-size: 11px; color: var(--muted); }
+
+    .loading { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:14px; }
+    .dot { width:8px; height:8px; border-radius:999px; background:var(--accent); animation: blink 1s infinite alternate; }
+    .dot:nth-child(2){ animation-delay: .15s; }
+    .dot:nth-child(3){ animation-delay: .3s; }
+    @keyframes blink { from{opacity:.3} to{opacity:1} }
+  </style>
+  <!-- TensorFlow.js & MobileNet model -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0"></script>
+</head>
+<body>
+  <header>
+    <h1>MobileNetV2 – Klasifikasi Gambar</h1>
+    <p>Berjalan di browser (mobile ready) menggunakan <span class="chip">TensorFlow.js</span> & <span class="chip">MobileNetV2</span>.</p>
+  </header>
+
+  <div class="container">
+    <div class="grid">
+      <!-- Left: Preview -->
+      <section class="card">
+        <h2>Pratinjau</h2>
+        <div class="panel">
+          <div class="stage" id="stage">
+            <video id="video" playsinline muted hidden></video>
+            <canvas id="canvas"></canvas>
+          </div>
+
+          <div class="controls">
+            <div class="row">
+              <button id="btnUpload" class="btn">Pilih Gambar</button>
+              <button id="btnCamera" class="btn">Buka Kamera</button>
+            </div>
+            <div class="row">
+              <button id="btnCapture" class="btn">Ambil/Kunci Frame</button>
+              <button id="btnPredict" class="btn primary" disabled>Prediksi</button>
+            </div>
+            <div class="row">
+              <button id="btnStop" class="btn">Matikan Kamera</button>
+              <button id="btnClear" class="btn danger">Bersihkan</button>
+            </div>
+          </div>
+          <input id="file" class="file" type="file" accept="image/*" />
+          <p class="footer-note">Catatan: Kamera butuh izin & biasanya hanya berjalan pada <b>https</b> atau <b>localhost</b>.</p>
+        </div>
+      </section>
+
+      <!-- Right: Predictions -->
+      <section class="card">
+        <h2>Hasil Prediksi</h2>
+        <div class="panel">
+          <div id="status" class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span> <span>Memuat model MobileNetV2…</span></div>
+          <div id="preds" class="preds" hidden></div>
+        </div>
+      </section>
+    </div>
+
+    <p class="footer-note">Model yang digunakan adalah <b>MobileNetV2 (alpha 1.0, input 224)</b>. Tautan H5 Keras tidak bisa dimuat langsung di browser; versi TensorFlow.js setara digunakan di sini.</p>
+  </div>
+
+  <script>
+    const el = (id) => document.getElementById(id);
+    const video = el('video');
+    const canvas = el('canvas');
+    const ctx = canvas.getContext('2d');
+
+    const btnUpload = el('btnUpload');
+    const btnCamera = el('btnCamera');
+    const btnCapture = el('btnCapture');
+    const btnPredict = el('btnPredict');
+    const btnStop = el('btnStop');
+    const btnClear = el('btnClear');
+    const fileInput = el('file');
+
+    const statusBox = el('status');
+    const predsBox = el('preds');
+
+    let net = null;         // MobileNet model
+    let stream = null;      // MediaStream
+
+    function setStatus(text, loading = false) {
+      if (loading) {
+        statusBox.innerHTML = `<span class="dot"></span><span class="dot"></span><span class="dot"></span> <span>${text}</span>`;
+      } else {
+        statusBox.textContent = text;
+      }
+    }
+
+    function showPreds(items) {
+      predsBox.innerHTML = '';
+      items.forEach(({className, probability}) => {
+        const row = document.createElement('div');
+        row.className = 'pred';
+        const name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = className;
+        const prob = document.createElement('div');
+        prob.className = 'prob';
+        prob.textContent = (probability * 100).toFixed(2) + '%';
+        row.appendChild(name);
+        row.appendChild(prob);
+        predsBox.appendChild(row);
+      });
+    }
+
+    function resizeCanvasToStage() {
+      // Keep canvas square based on stage size
+      const stage = document.getElementById('stage');
+      const size = stage.clientWidth; // stage maintains 1:1 aspect ratio via CSS
+      canvas.width = size;
+      canvas.height = size;
+    }
+
+    window.addEventListener('resize', resizeCanvasToStage);
+
+    async function init() {
+      resizeCanvasToStage();
+      setStatus('Memuat model MobileNetV2…', true);
+      try {
+        net = await mobilenet.load({ version: 2, alpha: 1.0 });
+        // Warmup pass for better first-prediction latency
+        tf.tidy(() => net.infer(tf.zeros([1, 224, 224, 3]), true));
+        setStatus('Model siap. Unggah gambar atau buka kamera.');
+        btnPredict.disabled = false;
+      } catch (e) {
+        console.error(e);
+        setStatus('Gagal memuat model. Periksa koneksi internet.');
+      }
+    }
+
+    async function openCamera() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        video.srcObject = stream;
+        video.hidden = false;
+        await video.play();
+        drawVideoToCanvas();
+      } catch (e) {
+        console.error(e);
+        setStatus('Tidak dapat mengakses kamera. Izinkan akses atau gunakan https/localhost.');
+      }
+    }
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      video.hidden = true;
+    }
+
+    function drawVideoToCanvas() {
+      if (!stream) return;
+      const minSide = Math.min(video.videoWidth, video.videoHeight);
+      const sx = (video.videoWidth - minSide) / 2;
+      const sy = (video.videoHeight - minSide) / 2;
+      ctx.drawImage(video, sx, sy, minSide, minSide, 0, 0, canvas.width, canvas.height);
+      requestAnimationFrame(drawVideoToCanvas);
+    }
+
+    function drawImageFileToCanvas(file) {
+      const img = new Image();
+      img.onload = () => {
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, canvas.width, canvas.height);
+      };
+      img.src = URL.createObjectURL(file);
+    }
+
+    async function predict() {
+      if (!net) return;
+      setStatus('Mengklasifikasi…', true);
+      try {
+        const imgData = canvas; // canvas element is valid for mobilenet.classify
+        const results = await net.classify(imgData, 5); // top-5
+        predsBox.hidden = false;
+        showPreds(results);
+        setStatus('Selesai.');
+      } catch (e) {
+        console.error(e);
+        setStatus('Terjadi kesalahan saat prediksi.');
+      }
+    }
+
+    // Event bindings
+    btnUpload.onclick = () => fileInput.click();
+    fileInput.onchange = (e) => {
+      if (e.target.files && e.target.files[0]) {
+        stopCamera();
+        drawImageFileToCanvas(e.target.files[0]);
+      }
+    };
+
+    btnCamera.onclick = openCamera;
+    btnStop.onclick = stopCamera;
+
+    btnCapture.onclick = () => {
+      if (stream) {
+        // Freeze current frame by drawing once and stopping camera
+        const minSide = Math.min(video.videoWidth, video.videoHeight);
+        const sx = (video.videoWidth - minSide) / 2;
+        const sy = (video.videoHeight - minSide) / 2;
+        ctx.drawImage(video, sx, sy, minSide, minSide, 0, 0, canvas.width, canvas.height);
+        stopCamera();
+      } else {
+        // If not streaming, re-draw canvas to ensure something is there
+        ctx.drawImage(canvas, 0, 0);
+      }
+    };
+
+    btnPredict.onclick = predict;
+    btnClear.onclick = () => {
+      stopCamera();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      predsBox.innerHTML = '';
+      setStatus('Siap. Unggah gambar atau buka kamera.');
+    };
+
+    // Kick off
+    init();
+  </script>
+</body>
+</html>
